@@ -1,5 +1,5 @@
 /* Shoulder Rehab service worker: offline app shell, cached thumbnails, and downloaded clips. */
-const VERSION = "srr-v1.3.0";
+const VERSION = "srr-v1.4.0"; // bump on every release so phones get the update
 const MEDIA = "srr-media"; // filled by Settings → Offline videos
 const SHELL = [
   "./",
@@ -14,8 +14,18 @@ const SHELL = [
   "icons/maskable-512.png",
 ];
 
+// A new version installs in the background and waits; the page shows an
+// "Update available" banner and sends SKIP_WAITING when the user taps Update.
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" bypasses the browser HTTP cache (GitHub Pages caches for 10 min),
+  // so an update never re-caches the previous version's files.
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: "reload" })))));
+});
+
+self.addEventListener("message", e => {
+  if (!e.data) return;
+  if (e.data.type === "SKIP_WAITING") self.skipWaiting();
+  if (e.data.type === "VERSION" && e.ports[0]) e.ports[0].postMessage(VERSION);
 });
 
 self.addEventListener("activate", e => {

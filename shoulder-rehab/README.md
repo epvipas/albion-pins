@@ -78,7 +78,12 @@ GitHub Pages sites are public. The page itself contains health information, thou
 
 ### Updating
 
-Edit the files, commit and push. To make installed phones pick up changes promptly, bump `VERSION` in `sw.js` (e.g. `srr-v1.0.1`). The app updates the next time it's opened online.
+Edit the files, commit and push, and **bump `VERSION` in `sw.js`** (e.g. `srr-v1.4.0` → `srr-v1.4.1`). Without a bump, phones won't see an update.
+
+On the phone:
+* When the app is opened online (checked at most every 30 minutes), it downloads the new version in the background and shows an **Update available** banner. Tap **Update now**.
+* Or go to **Settings → App updates → Check for updates**, which shows the installed version.
+* Updating keeps logs, settings and downloaded clips. If new Callum clips were added, **Settings → Offline videos** will offer **Finish download**.
 
 ## Install on your phone
 

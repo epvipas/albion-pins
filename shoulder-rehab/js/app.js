@@ -638,6 +638,12 @@
         <small class="muted">Your choice on each exercise page always overrides this.</small>
         <div style="margin-top:10px"><button class="btn ghost small" id="resetVids">Reset per-exercise video choices</button></div>
       </div>
+      <div class="card">
+        <h3>App updates</h3>
+        <p class="muted" id="updStatus">Version: checking…</p>
+        <div class="row wrap"><button class="btn small" id="updCheck">Check for updates</button><button class="btn small" id="updApply" hidden>Update now</button></div>
+        <small class="muted">The app also checks by itself when you open it and shows a banner if there's a new version. Updating keeps your logs, settings and downloaded clips.</small>
+      </div>
       <div class="card" id="offlineCard">
         <h3>Offline videos</h3>
         ${D.mediaFiles.length ? `<p class="muted" id="offStatus">Checking…</p>
@@ -661,6 +667,26 @@
     });
     document.getElementById("shirt").onchange = e => { S.preferShirtless = e.target.checked; save(); toast("Saved"); };
     document.getElementById("resetVids").onclick = () => { S.videoChoice = {}; save(); toast("Video choices reset"); };
+    (async () => {
+      const us = document.getElementById("updStatus"), uc = document.getElementById("updCheck"), ua = document.getElementById("updApply");
+      const U = window.SRR_UPDATE;
+      const v = await U.currentVersion();
+      const base = v ? `Version ${v}` : "Version: unknown";
+      const show = msg => { us.textContent = msg ? `${base} · ${msg}` : base; };
+      if (!U.supported() && !v) { show("updates aren't available in this browser view"); uc.hidden = true; return; }
+      show(U.has() ? "an update is ready" : ""); ua.hidden = !U.has();
+      ua.onclick = () => U.applyUpdate();
+      uc.onclick = async () => {
+        if (!navigator.onLine) { toast("Connect to the internet to check"); return; }
+        uc.disabled = true; show("checking…");
+        const r = await U.checkForUpdate();
+        uc.disabled = false;
+        if (r === "update") { show("an update is ready"); ua.hidden = false; }
+        else if (r === "none") { show("you're up to date"); toast("You're up to date"); }
+        else show("couldn't check, try again later");
+      };
+      window.addEventListener("srr-update", () => { if (document.body.contains(us)) { show("an update is ready"); ua.hidden = false; } }, { once: true });
+    })();
     if (D.mediaFiles.length) {
       const st = document.getElementById("offStatus"), dl = document.getElementById("offDl"), rm = document.getElementById("offRm");
       const bar = document.getElementById("offBar"), wrap = document.getElementById("offBarWrap");
@@ -702,7 +728,7 @@
   function viewAbout() {
     $view.innerHTML = h`<a class="back" href="#/more">‹ More</a><div class="card">${disclaimerHTML()}
       <h3>Video sources</h3><p class="muted">The demo videos are third-party YouTube content from physiotherapy, rehab and fitness channels. Each one was checked on 3 Dec 2026 to confirm it exists, can be embedded and shows the exercise named. Channels can remove videos at any time. If one stops working, choose another option on that exercise.</p>
-      <p class="muted"><small>Version 1.0</small></p></div>`;
+      <p class="muted"><small>To update, go to <a href="#/settings">Settings → App updates</a>.</small></p></div>`;
   }
   function showDisclaimer() {
     const back = document.createElement("div");
@@ -723,13 +749,75 @@
     window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", route);
-  route();
-  if (!S.ackDisclaimer) showDisclaimer();
 
   // Re-render Today at midnight / when returning to the app
   document.addEventListener("visibilitychange", () => { if (!document.hidden && /today|^#?$/.test(location.hash || "today")) route(); });
 
-  if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+  // ---------------- updates ----------------
+  let swReg = null, reloading = false;
+  function waitingWorker() { return swReg && swReg.waiting; }
+  function showUpdateBanner() {
+    if (document.getElementById("updBanner") || !waitingWorker()) return;
+    const b = document.createElement("div");
+    b.id = "updBanner"; b.className = "updbar";
+    b.innerHTML = `<span><b>Update available.</b> Your logs are kept.</span><button class="btn small" id="updNow">Update now</button><button class="iconbtn" id="updLater" aria-label="Later">✕</button>`;
+    document.body.appendChild(b);
+    b.querySelector("#updNow").onclick = applyUpdate;
+    b.querySelector("#updLater").onclick = () => b.remove();
   }
+  function applyUpdate() {
+    const w = waitingWorker();
+    if (!w) { location.reload(); return; }
+    w.postMessage({ type: "SKIP_WAITING" }); // controllerchange → reload
+  }
+  function trackInstalling(w) {
+    if (!w) return;
+    w.addEventListener("statechange", () => {
+      if (w.state === "installed" && navigator.serviceWorker.controller) { showUpdateBanner(); window.dispatchEvent(new Event("srr-update")); }
+    });
+  }
+  // Ask the browser to look for a new version. Resolves to "update", "none" or "error".
+  async function checkForUpdate() {
+    if (!swReg) return "error";
+    try { await swReg.update(); } catch (e) { return "error"; }
+    if (swReg.waiting) { showUpdateBanner(); return "update"; }
+    if (swReg.installing) {
+      return new Promise(res => {
+        const w = swReg.installing;
+        w.addEventListener("statechange", () => {
+          if (w.state === "installed") { showUpdateBanner(); res("update"); }
+          if (w.state === "redundant") res("error");
+        });
+      });
+    }
+    return "none";
+  }
+  function currentVersion() {
+    return new Promise(res => {
+      const c = navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (!c) return res(null);
+      const ch = new MessageChannel();
+      ch.port1.onmessage = e => res(String(e.data).replace(/^srr-v/, ""));
+      c.postMessage({ type: "VERSION" }, [ch.port2]);
+      setTimeout(() => res(null), 1500);
+    });
+  }
+  window.SRR_UPDATE = { checkForUpdate, applyUpdate, currentVersion, has: () => !!waitingWorker(), supported: () => !!swReg };
+
+  if ("serviceWorker" in navigator && location.protocol !== "file:") {
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading) { reloading = true; location.reload(); } });
+    window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").then(reg => {
+      swReg = reg;
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdateBanner();
+      reg.addEventListener("updatefound", () => trackInstalling(reg.installing));
+      // Look for updates whenever the app is reopened (at most every 30 minutes).
+      let last = Date.now();
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden && navigator.onLine && Date.now() - last > 30 * 60 * 1000) { last = Date.now(); reg.update().catch(() => {}); }
+      });
+    }).catch(() => {}));
+  }
+
+  route();
+  if (!S.ackDisclaimer) showDisclaimer();
 })();
