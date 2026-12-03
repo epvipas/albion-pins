@@ -300,8 +300,8 @@ window.REHAB = (function () {
   // ---- Callum (AI-generated, MiniMax H3) clips ----
   // List exercise ids once their files exist in media/callum/<id>.mp4 + <id>.jpg.
   // See media/BRIEF-callum-h3.md. They are added as the first video option.
-  const CALLUM_CLIPS = [];
-  const CALLUM_INTRO = false; // set true once media/callum/intro.mp4 exists
+  const CALLUM_CLIPS = ["pendulum", "tableslide", "stickER", "wallwalk", "scapset", "crossbody", "isoER", "bandER"];
+  const CALLUM_INTRO = true;
   exercises.forEach(ex => {
     if (CALLUM_CLIPS.includes(ex.id)) ex.videos.unshift({
       id: "callum-" + ex.id, src: "media/callum/" + ex.id + ".mp4", poster: "media/callum/" + ex.id + ".jpg",
