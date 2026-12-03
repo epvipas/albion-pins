@@ -1,5 +1,5 @@
 /* Shoulder Rehab service worker: offline app shell, cached thumbnails, and downloaded clips. */
-const VERSION = "srr-v1.4.0"; // bump on every release so phones get the update
+const VERSION = "srr-v1.4.1"; // bump on every release so phones get the update
 const MEDIA = "srr-media"; // filled by Settings → Offline videos
 const SHELL = [
   "./",
