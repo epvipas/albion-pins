@@ -1,5 +1,5 @@
 /* Shoulder Rehab service worker: offline app shell, cached thumbnails, and downloaded clips. */
-const VERSION = "srr-v1.2.0";
+const VERSION = "srr-v1.3.0";
 const MEDIA = "srr-media"; // filled by Settings → Offline videos
 const SHELL = [
   "./",

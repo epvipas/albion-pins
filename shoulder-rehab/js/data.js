@@ -14,7 +14,7 @@ window.REHAB = (function () {
   const exercises = [
     // ---------------- MOBILITY ----------------
     {
-      id: "pendulum", type: "mobility", name: "Pendulum swings",
+      id: "pendulum", type: "mobility", name: "Pendulum swings", perDay: 2,
       dose: "30–60 s each direction · twice daily",
       summary: "Gentle, gravity-driven movement to ease pain and keep the joint moving.",
       start: "Lean forward with your left hand on a table or chair back. Let the right arm hang straight down, fully relaxed.",

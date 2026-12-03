@@ -45,6 +45,22 @@
     const p = phaseFor(weekNo(date));
     return { phase: p, mobility: p.mobility, strength: isStrengthDay(date) ? p.strength : [] };
   }
+  const perDay = id => EX[id].perDay || 1;
+  // done[id]: true (single session) or an array of per-session flags, e.g. [1, 0] = AM done, PM not.
+  const slots = (L, id) => { const v = ((L || {}).done || {})[id]; return Array.isArray(v) ? v.map(Boolean) : Array.from({ length: +v === v ? v : v ? 1 : 0 }, () => true); };
+  const cnt = (L, id) => slots(L, id).filter(Boolean).length;
+  const SLOT = ["AM", "PM", "3rd", "4th"];
+  function dayTotals(date) {
+    const p = plannedFor(date), L = S.logs[date] || {}, ids = [...p.mobility, ...p.strength];
+    return { done: ids.reduce((a, id) => a + Math.min(cnt(L, id), perDay(id)), 0), total: ids.reduce((a, id) => a + perDay(id), 0) };
+  }
+  function streak() {
+    const t = todayStr(); let d = t, n = 0;
+    const full = x => { const r = dayTotals(x); return r.total && r.done >= r.total; };
+    if (!full(t)) d = addDays(t, -1);           // today still in progress: count from yesterday
+    while (daysBetween(S.startDate, d) >= 0 && full(d)) { n++; d = addDays(d, -1); }
+    return n;
+  }
   function log(date) { return S.logs[date] || (S.logs[date] = { done: {} }); }
   function chosenVideo(ex) {
     const pick = S.videoChoice[ex.id];
@@ -118,16 +134,20 @@
 
   function viewToday() {
     const t = todayStr(), wk = weekNo(t), plan = plannedFor(t), L = log(t);
-    const all = [...plan.mobility, ...plan.strength];
-    const done = all.filter(id => L.done[id]).length;
-    const pct = all.length ? Math.round(done / all.length * 100) : 0;
+    const { done, total } = dayTotals(t);
+    const pct = total ? Math.round(done / total * 100) : 0;
+    const st = streak();
     const flare = L.morningWorse === "yes";
     const before = wk < 1;
 
     const item = id => {
       const ex = EX[id], v = chosenVideo(ex);
-      return h`<div class="excard ${L.done[id] ? "done" : ""}">
-        <input type="checkbox" class="check" data-done="${id}" ${L.done[id] ? "checked" : ""} aria-label="Mark ${esc(ex.name)} done">
+      const n = cnt(L, id), per = perDay(id), sl = slots(L, id);
+      const ticks = per === 1
+        ? `<input type="checkbox" class="check" data-done="${id}" data-n="0" ${n ? "checked" : ""} aria-label="Mark ${esc(ex.name)} done">`
+        : `<div class="ticks">${Array.from({ length: per }, (_, i) => `<label class="tick"><input type="checkbox" class="check" data-done="${id}" data-n="${i}" ${sl[i] ? "checked" : ""} aria-label="${esc(ex.name)}: ${SLOT[i]} session done"><small>${SLOT[i]}</small></label>`).join("")}</div>`;
+      return h`<div class="excard ${n >= per ? "done" : ""}">
+        ${ticks}
         <a href="#/exercise/${id}" class="meta" style="color:inherit;text-decoration:none">
           <b>${esc(ex.name)}</b><small>${esc(ex.dose)}</small>
         </a>
@@ -153,7 +173,7 @@
         <div class="row between"><h2 style="margin:0">${before ? "Programme starts " + fmtDate(S.startDate) : "Week " + Math.min(wk, 8) + (wk > 8 ? "+" : "") + " · " + esc(plan.phase.name)}</h2></div>
         <div class="week">${Array.from({ length: 8 }, (_, i) => `<span class="${i + 1 < wk ? "past" : i + 1 === wk ? "now" : ""}"></span>`)}</div>
         <p class="muted" style="margin:.2rem 0 .6rem">${esc(plan.phase.goal)}</p>
-        <div class="row between"><small>${done}/${all.length} done today</small><small>${isStrengthDay(t) ? "Strength day" : "Mobility-only day"}</small></div>
+        <div class="row between"><small>${done}/${total} done today${st ? ` · <b style="color:var(--teal-400)">${st}-day streak</b>` : ""}</small><small>${isStrengthDay(t) ? "Strength day" : "Mobility-only day"}</small></div>
         <div class="progressbar" style="margin-top:6px"><span style="width:${pct}%"></span></div>
       </div>
 
@@ -182,7 +202,15 @@
 
     // wiring
     $view.querySelectorAll("[data-done]").forEach(cb => cb.addEventListener("change", () => {
-      L.done[cb.dataset.done] = cb.checked; if (!cb.checked) delete L.done[cb.dataset.done]; save(); viewToday();
+      const id = cb.dataset.done, i = +cb.dataset.n;
+      if (perDay(id) === 1) { if (cb.checked) L.done[id] = true; else delete L.done[id]; }
+      else {
+        const sl = slots(L, id); while (sl.length < perDay(id)) sl.push(false);
+        sl[i] = cb.checked;
+        if (sl.some(Boolean)) L.done[id] = sl.map(x => x ? 1 : 0); else delete L.done[id];
+      }
+      const tt = dayTotals(t); if (cb.checked && tt.done >= tt.total) toast("All done for today. Nice work!");
+      save(); viewToday();
     }));
     $view.querySelectorAll("[data-scale]").forEach(g => g.addEventListener("click", e => {
       const b = e.target.closest("button"); if (!b) return;
@@ -419,7 +447,7 @@
     const dates = Array.from(new Set([...Object.keys(S.logs), ...Object.keys(S.milestones)])).sort();
     dates.forEach(d => {
       const L = S.logs[d] || { done: {} }, M = S.milestones[d] || {};
-      rows.push([d, weekNo(d), L.painBefore ?? "", L.painAfter ?? "", L.morningWorse || "", L.nightPain || "", ...ids.map(i => (L.done || {})[i] ? 1 : ""), ...D.milestones.map(m => M[m.id] == null ? "" : D.milestoneScale[M[m.id]]), L.notes || ""]);
+      rows.push([d, weekNo(d), L.painBefore ?? "", L.painAfter ?? "", L.morningWorse || "", L.nightPain || "", ...ids.map(i => cnt(L, i) || ""), ...D.milestones.map(m => M[m.id] == null ? "" : D.milestoneScale[M[m.id]]), L.notes || ""]);
     });
     return rows.map(r => r.map(c => { c = String(c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(",")).join("\n");
   }
