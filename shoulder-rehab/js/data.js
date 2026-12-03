@@ -312,5 +312,9 @@ window.REHAB = (function () {
   const intro = CALLUM_INTRO ? { id: "callum-intro", src: "media/callum/intro.mp4", poster: "media/callum/intro.jpg",
     title: "Meet Callum", channel: "AI-generated (MiniMax H3)", look: "ai", note: "", sound: true } : null;
 
-  return { exercises, phases, milestones, milestoneScale, gymVideos, clinicalVideos, intro };
+  // Every app-hosted media file, for the offline download in Settings.
+  const mediaFiles = [];
+  [intro, ...exercises.flatMap(ex => ex.videos)].forEach(v => { if (v && v.src) mediaFiles.push(v.src, v.poster); });
+
+  return { exercises, phases, milestones, milestoneScale, gymVideos, clinicalVideos, intro, mediaFiles };
 })();

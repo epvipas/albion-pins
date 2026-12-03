@@ -42,7 +42,8 @@ Channels can delete or make videos private at any time. If one stops playing, ch
 shoulder-rehab/
 ├── index.html              App shell
 ├── manifest.webmanifest    PWA manifest (relative paths, works in a sub-folder)
-├── sw.js                   Service worker: offline app shell + cached thumbnails
+├── sw.js                   Service worker: offline app shell, cached thumbnails, downloaded clips
+├── media/                  App-hosted clips (media/callum/) + BRIEF-callum-h3.md
 ├── css/app.css             Styles (navy/teal, mobile-first)
 ├── js/data.js              All content: exercises, videos, phases, milestones
 ├── js/app.js               App logic, hash router, tracker, charts, export/import
@@ -93,11 +94,12 @@ Edit the files, commit and push. To make installed phones pick up changes prompt
 ## Offline and data
 
 * After the first visit, all app text, instructions, programme and tracker work **offline**. Video thumbnails you've already seen are cached.
-* **Videos need an internet connection.** They stream from YouTube and aren't downloaded, which YouTube's terms don't allow.
+* **YouTube videos need an internet connection.** They stream from YouTube and aren't downloaded, which YouTube's terms don't allow.
+* **Callum's AI demo clips** (app-hosted, in `media/callum/`) can be saved for offline use: **Settings → Offline videos → Download Callum clips** (use Wi-Fi). The service worker then plays them from the device, with byte-range support so they work in iPhone Safari. **Remove downloads** frees the space. The app also asks the browser to keep this storage persistent, but iOS can still clear it if the app goes unused for weeks.
 * Logs are saved in the browser's `localStorage` on that device only. Nothing is uploaded.
 * **Data can be lost** if you clear Safari/Chrome website data, uninstall the app, use private browsing, or change phone. iOS may also clear storage for sites unused for several weeks. Use **Progress → Export JSON backup** regularly, and **Import JSON** to restore on a new device.
 * **Export CSV** gives a spreadsheet of daily logs and milestones to share with your physio.
 
 ## Customising
 
-All content is in `js/data.js`. Change doses, add exercises (give each a unique `id` and add it to a phase), or swap video IDs. Video `look` values: `shirtless`, `male`, `female`, `mixed`.
+All content is in `js/data.js`. To switch on Callum's clips once the files are in `media/callum/`, list their ids in `CALLUM_CLIPS` and set `CALLUM_INTRO = true`. Then bump `VERSION` in `sw.js`. Change doses, add exercises (give each a unique `id` and add it to a phase), or swap video IDs. Video `look` values: `shirtless`, `male`, `female`, `mixed`.

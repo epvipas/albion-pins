@@ -54,6 +54,39 @@
     return ex.videos[0];
   }
 
+  // ---------------- offline clips ----------------
+  const MEDIA_CACHE = "srr-media";
+  const absUrl = p => new URL(p, location.href).href;
+  async function mediaStatus() {
+    if (!("caches" in window) || !D.mediaFiles.length) return { saved: 0, total: D.mediaFiles.length, bytes: 0 };
+    const c = await caches.open(MEDIA_CACHE);
+    let saved = 0, bytes = 0;
+    for (const f of D.mediaFiles) {
+      const r = await c.match(absUrl(f));
+      if (r) { saved++; bytes += +(r.headers.get("Content-Length") || 0) || (await r.clone().blob()).size; }
+    }
+    return { saved, total: D.mediaFiles.length, bytes };
+  }
+  async function downloadMedia(onProgress) {
+    const c = await caches.open(MEDIA_CACHE);
+    if (navigator.storage && navigator.storage.persist) { try { await navigator.storage.persist(); } catch (e) {} }
+    let done = 0, failed = 0;
+    for (const f of D.mediaFiles) {
+      const url = absUrl(f);
+      if (!(await c.match(url))) {
+        try {
+          const res = await fetch(url, { cache: "reload" });
+          if (!res.ok || res.status !== 200) throw new Error(res.status);
+          await c.put(url, res);
+        } catch (e) { failed++; }
+      }
+      onProgress(++done, D.mediaFiles.length);
+    }
+    return failed;
+  }
+  async function removeMedia() { if ("caches" in window) await caches.delete(MEDIA_CACHE); }
+  const mb = n => (n / 1048576).toFixed(1) + " MB";
+
   // ---------------- video component ----------------
   function videoBlock(v) {
     if (v.src) return h`<div class="video"><video src="${esc(v.src)}" poster="${esc(v.poster || "")}" controls playsinline loop ${v.sound ? "" : "muted autoplay"} preload="metadata"></video></div>
@@ -179,6 +212,7 @@
     });
     $view.innerHTML = h`
       <h1>Exercise library</h1>
+      ${D.mediaFiles.length ? `<p class="muted"><a href="#/settings">Download Callum's clips</a> to watch them offline at the gym.</p>` : ""}
       <p class="muted">Tap an exercise for instructions and demo videos. Each exercise has a choice of videos; pick the one you like and it's remembered.</p>
       <h2>Mobility</h2><div class="exlist">${sect("mobility")}</div>
       <h2>Strengthening</h2><div class="exlist">${sect("strength")}</div>`;
@@ -576,6 +610,17 @@
         <small class="muted">Your choice on each exercise page always overrides this.</small>
         <div style="margin-top:10px"><button class="btn ghost small" id="resetVids">Reset per-exercise video choices</button></div>
       </div>
+      <div class="card" id="offlineCard">
+        <h3>Offline videos</h3>
+        ${D.mediaFiles.length ? `<p class="muted" id="offStatus">Checking…</p>
+        <div class="progressbar" id="offBarWrap" hidden><span id="offBar" style="width:0%"></span></div>
+        <div class="row wrap" style="margin-top:10px">
+          <button class="btn small" id="offDl">Download Callum clips</button>
+          <button class="btn ghost small" id="offRm" hidden>Remove downloads</button>
+        </div>
+        <small class="muted">Use Wi-Fi. YouTube alternatives always need internet.</small>`
+        : `<p class="muted">Callum's demo clips aren't in the app yet. Once they're added, you can download them here to play offline, e.g. at the gym. YouTube videos always need internet.</p>`}
+      </div>
       <div class="card">
         <h3>Data</h3>
         <p class="muted">Data stays on this device only. Use Progress → Export to back it up.</p>
@@ -588,6 +633,31 @@
     });
     document.getElementById("shirt").onchange = e => { S.preferShirtless = e.target.checked; save(); toast("Saved"); };
     document.getElementById("resetVids").onclick = () => { S.videoChoice = {}; save(); toast("Video choices reset"); };
+    if (D.mediaFiles.length) {
+      const st = document.getElementById("offStatus"), dl = document.getElementById("offDl"), rm = document.getElementById("offRm");
+      const bar = document.getElementById("offBar"), wrap = document.getElementById("offBarWrap");
+      const clips = D.mediaFiles.length / 2;
+      const refresh = async () => {
+        const m = await mediaStatus();
+        const all = m.saved === m.total;
+        st.textContent = m.saved === 0 ? `${clips} clip${clips > 1 ? "s" : ""} available, none saved on this device.`
+          : all ? `All ${clips} clips saved on this device (${mb(m.bytes)}). They'll play without internet.`
+          : `Partly saved (${m.saved} of ${m.total} files, ${mb(m.bytes)}). Download again to finish.`;
+        dl.hidden = all; rm.hidden = m.saved === 0;
+        dl.textContent = m.saved ? "Finish download" : "Download Callum clips";
+      };
+      if (!("caches" in window)) { st.textContent = "This browser can't save clips for offline use."; dl.hidden = true; }
+      else refresh();
+      dl.onclick = async () => {
+        if (!navigator.onLine) { toast("Connect to the internet first"); return; }
+        dl.disabled = true; wrap.hidden = false;
+        const failed = await downloadMedia((n, t) => { bar.style.width = Math.round(n / t * 100) + "%"; st.textContent = `Downloading… ${n} of ${t} files`; });
+        dl.disabled = false; wrap.hidden = true;
+        toast(failed ? `${failed} file${failed > 1 ? "s" : ""} failed. Try again.` : "Clips saved for offline");
+        refresh();
+      };
+      rm.onclick = async () => { if (confirm("Remove the downloaded clips from this device?")) { await removeMedia(); toast("Downloads removed"); refresh(); } };
+    }
     document.getElementById("wipe").onclick = () => { if (confirm("Erase all logs, milestones and settings on this device? This can't be undone.")) { localStorage.removeItem(KEY); S = load(); route(); toast("Erased"); } };
   }
 

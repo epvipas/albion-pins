@@ -1,5 +1,6 @@
-/* Shoulder Rehab service worker: offline app shell + cached video thumbnails. */
-const VERSION = "srr-v1.1.0";
+/* Shoulder Rehab service worker: offline app shell, cached thumbnails, and downloaded clips. */
+const VERSION = "srr-v1.2.0";
+const MEDIA = "srr-media"; // filled by Settings → Offline videos
 const SHELL = [
   "./",
   "index.html",
@@ -20,7 +21,7 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== "srr-thumbs").map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== "srr-thumbs" && k !== MEDIA).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -44,7 +45,16 @@ self.addEventListener("fetch", e => {
   }
 
   if (url.origin !== self.location.origin) return; // let video embeds etc. go to network
-  if (url.pathname.endsWith(".mp4")) return; // media uses range requests; let the browser handle it
+  // App-hosted clips and posters: serve downloaded copies (with byte-range support,
+  // which Safari needs for <video>), otherwise go to the network.
+  if (url.pathname.includes("/media/")) {
+    e.respondWith((async () => {
+      const hit = await (await caches.open(MEDIA)).match(url.href);
+      if (!hit) return fetch(req);
+      return rangeResponse(hit, req.headers.get("range"));
+    })());
+    return;
+  }
 
   // App shell: network-first for navigations (so updates arrive), cache fallback offline.
   if (req.mode === "navigate") {
@@ -64,3 +74,27 @@ self.addEventListener("fetch", e => {
     })
   );
 });
+
+// Build a 206 Partial Content response from a cached full response.
+async function rangeResponse(full, range) {
+  const m = range && /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!m) return full;
+  const blob = await full.blob();
+  const size = blob.size;
+  let start = m[1] === "" ? NaN : +m[1], end = m[2] === "" ? NaN : +m[2];
+  if (isNaN(start)) { start = Math.max(size - (isNaN(end) ? 0 : end), 0); end = size - 1; } // suffix range: bytes=-N
+  else if (isNaN(end) || end >= size) end = size - 1;
+  if (start >= size || start > end) {
+    return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
+  }
+  return new Response(blob.slice(start, end + 1), {
+    status: 206,
+    headers: {
+      "Content-Type": full.headers.get("Content-Type") || "video/mp4",
+      "Content-Range": `bytes ${start}-${end}/${size}`,
+      "Content-Length": String(end - start + 1),
+      "Accept-Ranges": "bytes",
+    },
+  });
+}
+if (typeof module !== "undefined") module.exports = { rangeResponse };
