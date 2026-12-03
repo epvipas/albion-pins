@@ -1,0 +1,19 @@
+{
+  "name": "Shoulder Rehab: Right Shoulder Recovery",
+  "short_name": "Shoulder Rehab",
+  "description": "Personal right-shoulder rehab reference: exercises, programme, tracking and clinical guidance.",
+  "id": "./",
+  "start_url": "./#/today",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#071526",
+  "theme_color": "#0b1f33",
+  "lang": "en-GB",
+  "categories": ["health", "fitness", "medical"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
