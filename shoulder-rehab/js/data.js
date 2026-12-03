@@ -297,5 +297,20 @@ window.REHAB = (function () {
     V("mC_gYttfbBw", "Subacromial Pain Syndrome | Late Phase Rehab", "Physiotutors", "female", "Late-stage loading."),
   ];
 
-  return { exercises, phases, milestones, milestoneScale, gymVideos, clinicalVideos };
+  // ---- Callum (AI-generated, MiniMax H3) clips ----
+  // List exercise ids once their files exist in media/callum/<id>.mp4 + <id>.jpg.
+  // See media/BRIEF-callum-h3.md. They are added as the first video option.
+  const CALLUM_CLIPS = [];
+  const CALLUM_INTRO = false; // set true once media/callum/intro.mp4 exists
+  exercises.forEach(ex => {
+    if (CALLUM_CLIPS.includes(ex.id)) ex.videos.unshift({
+      id: "callum-" + ex.id, src: "media/callum/" + ex.id + ".mp4", poster: "media/callum/" + ex.id + ".jpg",
+      title: "Callum demonstrates: " + ex.name, channel: "AI-generated demo (MiniMax H3)", look: "ai",
+      note: "AI-generated illustration of the exercise, checked against the real-person reference videos below.",
+    });
+  });
+  const intro = CALLUM_INTRO ? { id: "callum-intro", src: "media/callum/intro.mp4", poster: "media/callum/intro.jpg",
+    title: "Meet Callum", channel: "AI-generated (MiniMax H3)", look: "ai", note: "", sound: true } : null;
+
+  return { exercises, phases, milestones, milestoneScale, gymVideos, clinicalVideos, intro };
 })();

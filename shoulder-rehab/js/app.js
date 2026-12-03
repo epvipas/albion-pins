@@ -31,8 +31,8 @@
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const h = (strings, ...vals) => strings.reduce((a, s, i) => a + s + (i < vals.length ? (Array.isArray(vals[i]) ? vals[i].join("") : vals[i]) : ""), "");
   const DAYN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const LOOK = { shirtless: "Shirtless male", male: "Male", female: "Female", mixed: "Mixed / presenter" };
-  const thumb = id => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+  const LOOK = { ai: "Callum (AI demo)", shirtless: "Shirtless male", male: "Male", female: "Female", mixed: "Mixed / presenter" };
+  const thumb = v => v.poster || `https://i.ytimg.com/vi/${encodeURIComponent(v.id)}/mqdefault.jpg`;
   function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 1800); }
 
   function weekNo(date) { return Math.floor(daysBetween(S.startDate, date || todayStr()) / 7) + 1; }
@@ -49,12 +49,15 @@
   function chosenVideo(ex) {
     const pick = S.videoChoice[ex.id];
     if (pick && ex.videos.some(v => v.id === pick)) return ex.videos.find(v => v.id === pick);
+    const ai = ex.videos.find(v => v.look === "ai"); if (ai) return ai;
     if (S.preferShirtless) { const sh = ex.videos.find(v => v.look === "shirtless"); if (sh) return sh; }
     return ex.videos[0];
   }
 
   // ---------------- video component ----------------
   function videoBlock(v) {
+    if (v.src) return h`<div class="video"><video src="${esc(v.src)}" poster="${esc(v.poster || "")}" controls playsinline loop ${v.sound ? "" : "muted autoplay"} preload="metadata"></video></div>
+      <div class="row between wrap"><small><b>${esc(v.title)}</b><br>${esc(v.channel)}</small><span class="pill look-ai">AI-generated</span></div>`;
     return h`<div class="video" data-vid="${esc(v.id)}">
       <img src="https://i.ytimg.com/vi/${esc(v.id)}/hqdefault.jpg" alt="" loading="lazy">
       <button type="button" aria-label="Play video: ${esc(v.title)}"><span class="play"></span></button>
@@ -95,7 +98,7 @@
         <a href="#/exercise/${id}" class="meta" style="color:inherit;text-decoration:none">
           <b>${esc(ex.name)}</b><small>${esc(ex.dose)}</small>
         </a>
-        <a href="#/exercise/${id}" aria-label="Open ${esc(ex.name)}"><img class="thumb" src="${thumb(v.id)}" alt="" loading="lazy"></a>
+        <a href="#/exercise/${id}" aria-label="Open ${esc(ex.name)}"><img class="thumb" src="${thumb(v)}" alt="" loading="lazy"></a>
       </div>`;
     };
 
@@ -108,6 +111,8 @@
         <h1 style="margin-top:8px">Right shoulder: likely rotator cuff-related pain</h1>
         <p class="muted" style="margin:0">Working idea: supraspinatus tendinopathy ± subacromial bursitis. <b>Not confirmed</b>. Please get it examined by a physio or clinician, as symptoms have lasted 3–6 months. <a href="#/clinical">Why?</a></p>
       </div>
+
+      ${D.intro && !S.introSeen ? h`<div class="card"><h3>Meet your demonstrator</h3>${videoBlock(D.intro)}<button class="btn ghost small" id="introDone">Hide</button></div>` : ""}
 
       ${flare ? `<div class="card warn"><b>Worse this morning?</b> Reduce today's range, resistance or reps. Keep mobility gentle. If it keeps happening, get a clinical review.</div>` : ""}
 
@@ -154,6 +159,7 @@
       const b = e.target.closest("button"); if (!b) return;
       const k = g.dataset.seg; L[k] = L[k] === b.dataset.v ? undefined : b.dataset.v; save(); viewToday();
     }));
+    const idn = document.getElementById("introDone"); if (idn) idn.onclick = () => { S.introSeen = true; save(); viewToday(); };
     const ta = $view.querySelector("[data-notes]");
     ta.addEventListener("input", () => { L.notes = ta.value; save(); });
   }
@@ -166,7 +172,7 @@
     const sect = type => D.exercises.filter(e => e.type === type).map(ex => {
       const v = chosenVideo(ex);
       return h`<a class="excard" href="#/exercise/${ex.id}">
-        <img class="thumb" src="${thumb(v.id)}" alt="" loading="lazy">
+        <img class="thumb" src="${thumb(v)}" alt="" loading="lazy">
         <div class="meta"><b>${esc(ex.name)}</b><small>${esc(ex.dose)}</small>
           <small>${ex.videos.length} video option${ex.videos.length > 1 ? "s" : ""}${ex.videos.some(x => x.look === "shirtless") ? " · includes shirtless demo" : ""}</small></div>
         <span class="chev">›</span></a>`;
@@ -204,7 +210,7 @@
       <p class="muted" style="margin-top:0">The demonstrator labels describe what the video's frames show.</p>
       <div class="vopts">${ex.videos.map(o => h`
         <button type="button" class="vopt ${o.id === v.id ? "sel" : ""}" data-pick="${esc(o.id)}">
-          <img src="${thumb(o.id)}" alt="" loading="lazy">
+          <img src="${thumb(o)}" alt="" loading="lazy">
           <span><b>${esc(o.title)}</b><small class="muted">${esc(o.channel)}</small>
           <span class="pill look-${o.look}">${LOOK[o.look]}</span>${o.id === v.id ? '<span class="pill teal">Showing</span>' : ""}
           <small>${esc(o.note)}</small></span>

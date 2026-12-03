@@ -1,5 +1,5 @@
 /* Shoulder Rehab service worker: offline app shell + cached video thumbnails. */
-const VERSION = "srr-v1.0.0";
+const VERSION = "srr-v1.1.0";
 const SHELL = [
   "./",
   "index.html",
@@ -44,6 +44,7 @@ self.addEventListener("fetch", e => {
   }
 
   if (url.origin !== self.location.origin) return; // let video embeds etc. go to network
+  if (url.pathname.endsWith(".mp4")) return; // media uses range requests; let the browser handle it
 
   // App shell: network-first for navigations (so updates arrive), cache fallback offline.
   if (req.mode === "navigate") {
